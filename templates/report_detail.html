@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% from 'macros.html' import badge %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block content %}
+  <a class="back" href="{{ url_for('reports') }}">← Reports</a>
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">Report #{{ report.id }}</p>
+      <h1>{{ report.title }}</h1>
+    </div>
+    <a class="button primary"
+       href="{{ url_for('report_form',report_id=report.id) }}">Edit report</a>
+  </header>
+  <div class="overview-grid">
+    <section class="panel card-pad">
+      <div class="actions">{{ badge(report.status) }}{{ badge(report.priority) }} priority</div>
+      <h2 class="spaced">Description</h2>
+      <p class="preserve">{{ report.description }}</p>
+      <dl>
+        <dt>Category</dt>
+        <dd>
+          {{ report.category }}
+        </dd>
+        <dt>Created (UTC)</dt>
+        <dd>
+          {{ report.created_at }}
+        </dd>
+        <dt>Updated (UTC)</dt>
+        <dd>
+          {{ report.updated_at }}
+        </dd>
+      </dl>
+    </section>
+    <section class="panel card-pad">
+      <p class="eyebrow">Location</p>
+      <h2>{{ report.location_label }}</h2>
+      <dl>
+        <dt>Latitude</dt>
+        <dd>
+          {{ report.latitude }}
+        </dd>
+        <dt>Longitude</dt>
+        <dd>
+          {{ report.longitude }}
+        </dd>
+      </dl>
+      <a href="{{ url_for('map_page',focus=report.id) }}">Locate on map ↗</a>
+    </section>
+  </div>
+  <a class="danger-link"
+     href="{{ url_for('delete',report_id=report.id) }}">Delete report</a>{% endblock %}

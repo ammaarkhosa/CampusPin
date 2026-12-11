@@ -1,0 +1,14 @@
+{% extends "auth_layout.html" %}{% from 'macros.html' import csrf,control %}
+{% block title %}Sign in{% endblock %}
+{% block auth %}
+  <p class="eyebrow">Your workspace</p>
+  <h1>Welcome back</h1>
+  <p class="sub">Sign in to locate and manage your campus reports.</p>
+  <form method="post" class="stack">
+    {{ csrf() }}
+    {{ control('Email address','email',form,errors,'email',high=254,autocomplete='username') }}
+    {{ control('Password','password',form,errors,'password',autocomplete='current-password') }}
+    <button class="button primary wide">Sign in <span aria-hidden="true">→</span></button>
+  </form>
+  <p class="auth-switch">New to CampusPin? <a href="{{ url_for('signup') }}">Create an account</a></p>
+{% endblock %}

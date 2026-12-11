@@ -1,0 +1,24 @@
+{% extends "leaflet_base.html" %}{% from 'macros.html' import filters,map_box with context %}
+{% block title %}Report map{% endblock %}
+{% block content %}
+  <header class="page-head">
+    <div>
+      <p class="eyebrow"><span class="rule"></span>Workspace</p>
+      <h1>Report map</h1>
+      <p class="sub">Select a pin to see the report at that location.</p>
+    </div>
+    <a class="button outline" href="{{ url_for('reports', **active) }}">View filtered list →</a>
+  </header>
+  {{ filters(active,'map_page',categories,statuses,priorities) }}
+  <section class="panel map-panel"
+           data-focus="{{ focus or '' }}"
+           data-endpoint="{{ url_for('map_data') }}"
+           data-detail="{{ url_for('detail', report_id=0) }}">
+    <div class="section-head">
+      <h2>Issue locations</h2>
+      <span id="map-state" role="status">Loading report locations…</span>
+    </div>
+    {{ map_box("report-map") }}<noscript>Enable JavaScript to use the map, or open the filtered list.</noscript>
+  </section>
+{% endblock %}
+{% block map_script %}<script src="{{ url_for('static',filename='js/map.js') }}"></script>{% endblock %}

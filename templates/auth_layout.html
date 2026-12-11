@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="auth-layout">
+    <section class="auth-story">
+      <div>
+        <p class="eyebrow light"><span class="rule"></span>Campus maintenance</p>
+        <h2>
+          Report. Locate.
+          <br>
+          Track. Resolve.
+        </h2>
+      </div>
+      <div class="atlas" aria-hidden="true">
+        <div class="road road-a"></div>
+        <div class="road road-b"></div>
+        <div class="road road-c"></div>
+        <div class="block b1"></div>
+        <div class="block b2"></div>
+        <div class="block b3"></div>
+        <div class="block b4"></div>
+        <div class="court"></div>
+        <div class="lane"></div>
+        <div class="grove"></div>
+        <i class="atlas-pin pin-a"></i><i class="atlas-pin pin-b"></i><i class="atlas-pin pin-c"></i>
+      </div>
+      <div class="atlas-caption"><span>Campus plan study</span><span aria-hidden="true">N ↑</span></div>
+    </section>
+    <section class="auth-form">
+      {% block auth %}{% endblock %}
+    </section>
+  </div>
+{% endblock %}

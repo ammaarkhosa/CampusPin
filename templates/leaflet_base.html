@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block vendor %}
+  <link rel="stylesheet"
+        href="{{ url_for('static',filename='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static',filename='vendor/leaflet/leaflet.js') }}"></script>
+  <script src="{{ url_for('static',filename='js/map-base.js') }}"></script>
+  {% block map_script %}{% endblock %}
+{% endblock %}

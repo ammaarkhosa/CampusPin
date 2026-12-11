@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% from 'macros.html' import badge %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+  <header class="page-head">
+    <div>
+      <p class="eyebrow"><span class="rule"></span>Dashboard</p>
+      <h1>Workspace overview</h1>
+      <p class="sub">Track the condition of your campus, one report at a time.</p>
+    </div>
+    <a class="button primary" href="{{ url_for('report_form') }}"><span aria-hidden="true">＋</span> New report</a>
+  </header>
+  <div class="metrics">
+    {% for label, value in [('Total reports',total),('Open',counts['Open']),('In progress',counts['In progress']),('Resolved',counts['Resolved'])] %}
+      <div class="metric metric-{{ loop.index }}"><span class="metric-label"><i></i>{{ label }}</span><strong>{{ value }}</strong></div>{% endfor %}</div>
+  <div class="overview-grid">
+    <section class="panel card-pad">
+      <h2>Reports by category</h2>
+      <div class="bars">{% for category in categories %}{% set n = category_counts.get(category,0) %}<div class="bar-row"><span>{{ category }}</span><div class="track"><div style="width:{{ (100*n/total) if total else 0 }}%"></div></div><b>{{ n }}</b></div>{% endfor %}</div>
+    </section>
+    <section class="panel card-pad summary">
+      <h2>Resolution summary</h2>
+      <div class="rate"><strong>{{ '%g'|format(rate) }}%</strong><span>of reports resolved</span></div>
+      <div class="track progress-track">
+        <div style="width:{{ rate }}%"></div>
+      </div>
+      <p><b>{{ high }}</b> high-priority unresolved</p>
+      <a class="map-link" href="{{ url_for('map_page') }}">Explore report map <span aria-hidden="true">↗</span></a>
+    </section>
+  </div>
+  <section class="panel">
+    <div class="section-head">
+      <h2>Recent reports</h2>
+      <a href="{{ url_for('reports') }}">View all reports →</a>
+    </div>
+    {% if recent %}<ul class="recent">{% for row in recent %}<li><div><a href="{{ url_for('detail', report_id=row.id) }}">{{ row.title }}</a><small>{{ row.location_label }} · {{ row.category }}</small></div>{{ badge(row.status) }}</li>{% endfor %}</ul>
+  {% else %}<div class="empty"><h3>No reports yet</h3><p>Create your first report to see its location and status here.</p><a href="{{ url_for('report_form') }}">Create a report →</a></div>{% endif %}</section>
+{% endblock %}

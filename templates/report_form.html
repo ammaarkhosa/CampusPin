@@ -1,0 +1,34 @@
+{% extends "leaflet_base.html" %}{% from 'macros.html' import csrf,control,map_box with context %}
+{% set heading = 'Edit report' if existing else 'New report' %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  <a class="back"
+     href="{{ url_for('detail',report_id=existing.id) if existing else url_for('reports') }}">← {{ 'Report details' if existing else 'Reports' }}</a>
+  <header class="page-head">
+    <div>
+      <h1>{{ heading }}</h1>
+      <p class="sub">Record the issue and pinpoint its location. All fields are required.</p>
+    </div>
+  </header>
+  <form method="post">
+    {{ csrf() }}
+    <div class="form-grid">
+      <section class="panel card-pad stack">
+        <h2>Issue details</h2>
+        {{ control('Report title','title',form,errors,low=3,high=100) }}
+        {{ control('Description','description',form,errors,'textarea',low=5,high=1000) }}
+        {{ control('Category','category',form,errors,choices=categories) }}
+        {{ control('Priority','priority',form,errors,choices=priorities) }}
+        {% if existing %}{{ control('Status','status',form,errors,choices=statuses) }}{% else %}<p class="sub">New reports begin with Open status.</p>{% endif %}
+      </section>
+      <section class="panel card-pad stack">
+        <h2>Location</h2>
+        {{ control('Location label','location_label',form,errors,low=2,high=120) }}
+        <p class="hint" id="picker-state" role="status">Click the map or enter the coordinates below.</p>
+        {{ map_box("picker") }}
+        <div class="two">{{ control('Latitude','latitude',form,errors,'number',low=-90,high=90) }}{{ control('Longitude','longitude',form,errors,'number',low=-180,high=180) }}</div>
+      </section>
+    </div>
+    <div class="actions form-actions"><button class="button primary">{{ 'Save changes' if existing else 'Create report' }}</button><a class="button outline"
+                                                                                                                                      href="{{ url_for('detail',report_id=existing.id) if existing else url_for('reports') }}">Cancel</a></div></form>{% endblock %}
+  {% block map_script %}<script src="{{ url_for('static',filename='js/location-picker.js') }}"></script>{% endblock %}

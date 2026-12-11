@@ -1,0 +1,16 @@
+{% extends "auth_layout.html" %}{% from 'macros.html' import csrf,control %}
+{% block title %}Create account{% endblock %}
+{% block auth %}
+  <p class="eyebrow">Your workspace</p>
+  <h1>Create an account</h1>
+  <p class="sub">Keep a private record of campus maintenance issues.</p>
+  <form method="post" class="stack">
+    {{ csrf() }}
+    {{ control('Name','name',form,errors,low=2,high=80,autocomplete='name') }}
+    {{ control('Email address','email',form,errors,'email',high=254,autocomplete='email') }}
+    {{ control('Password (8–128 characters)','password',form,errors,'password',low=8,high=128,autocomplete='new-password') }}
+    {{ control('Confirm password','confirm',form,errors,'password',autocomplete='new-password') }}
+    <button class="button primary wide">Create account <span aria-hidden="true">→</span></button>
+  </form>
+  <p class="auth-switch">Already registered? <a href="{{ url_for('login') }}">Sign in</a></p>
+{% endblock %}

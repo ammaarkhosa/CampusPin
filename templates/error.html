@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block title %}Request error{% endblock %}
+{% block content %}<section class="panel card-pad narrow"><p class="eyebrow">Error {{ code }}</p><h1>{{ 'Page unavailable' if code == 404 else 'Request interrupted' }}</h1><p>{{ message }}</p><a href="{{ url_for('index') }}">Return to CampusPin →</a></section>{% endblock %}

@@ -1,0 +1,49 @@
+{% macro csrf() %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% endmacro %}
+{% macro control(label, name, form, errors, type='text', choices=none, low=none, high=none, autocomplete=none) %}
+  <div class="field">
+    <label for="{{ name }}">{{ label }}</label>
+    {% set error = errors.get(name) %}
+    {% set attrs %}id="{{ name }}" name="{{ name }}" required {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}{% endset %}
+    {% if choices %}
+      <select {{ attrs }}>{% for choice in choices %}<option value="{{ choice }}"
+                                                             {% if form.get(name) == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
+    {% elif type == "textarea" %}
+      <textarea {{ attrs }} rows="4" minlength="{{ low }}" maxlength="{{ high }}">{{ form.get(name,'') }}</textarea>
+    {% else %}
+      <input {{ attrs }} type="{{ type }}" {% if type != 'password' %}value="{{ form.get(name,'') }}"{% endif %} {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %} {% if type == 'number' %}min="{{ low }}" max="{{ high }}" step="any"{% else %} {% if low != none %}minlength="{{ low }}"{% endif %} {% if high != none %}maxlength="{{ high }}"{% endif %}{% endif %}>
+    {% endif %}
+    {% if error %}<small id="{{ name }}-error" class="field-error">{{ error }}</small>{% endif %}
+  </div>
+{% endmacro %}
+{% macro badge(value) %}<span class="badge-pill {{ value|lower|replace(' ', '-') }}">{{ value }}</span>{% endmacro %}
+{% macro filters(active, endpoint, categories, statuses, priorities) %}
+  <form class="filters panel" method="get" action="{{ url_for(endpoint) }}">
+    <div class="field search">
+      <label for="q">Search reports</label><input id="q"
+                                                  name="q"
+                                                  type="search"
+                                                  placeholder="Title, location or description"
+                                                  value="{{ active.q }}">
+    </div>
+    {% for name, options in [('category',categories),('status',statuses),('priority',priorities)] %}
+      <div class="field">
+        <label for="{{ name }}">{{ name|capitalize }}</label><select id="{{ name }}" name="{{ name }}">
+          <option value="">All {{ 'categories' if name == 'category' else 'statuses' if name == 'status' else 'priorities' }}</option>
+          {% for item in options %}<option {% if item == active[name] %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+      </div>
+    {% endfor %}
+    <button class="button primary">Apply</button><a href="{{ url_for(endpoint) }}">Clear</a>
+  </form>
+{% endmacro %}
+{% macro map_box(id) %}
+  <div id="{{ id }}"
+       class="geo-map"
+       data-lat="{{ config.MAP_LAT }}"
+       data-lng="{{ config.MAP_LNG }}"
+       data-zoom="{{ config.MAP_ZOOM }}"
+       aria-label="{{ 'Location picker' if id == 'picker' else 'Map of your reports' }}"></div>
+  <div id="tile-warning" class="notice warning" hidden>Street map tiles could not load. Coordinates and report records remain available. <a href="{{ request.full_path }}">Retry map</a></div>
+{% endmacro %}

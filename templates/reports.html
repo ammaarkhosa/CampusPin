@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% from 'macros.html' import badge,filters %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+  <header class="page-head">
+    <div>
+      <p class="eyebrow"><span class="rule"></span>Workspace</p>
+      <h1>Reports</h1>
+      <p class="sub">Find and manage your maintenance records.</p>
+    </div>
+    <a class="button primary" href="{{ url_for('report_form') }}">＋ New report</a>
+  </header>
+  {{ filters(active,'reports',categories,statuses,priorities) }}
+  <section class="panel">
+    <div class="section-head">
+      <h2>{{ rows|length }} {{ 'report' if rows|length == 1 else 'reports' }}</h2>
+      <a href="{{ url_for('map_page', **active) }}">Map view ↗</a>
+    </div>
+    {% if rows %}<div class="table-scroll"
+                      tabindex="0"
+                      role="region"
+                      aria-label="Report table"><table><thead><tr><th>Report / location</th><th>Category</th><th>Priority</th><th>Status</th><th>Updated (UTC)</th><th>Action</th></tr></thead>
+      <tbody>{% for row in rows %}<tr><td><a href="{{ url_for('detail',report_id=row.id) }}">{{ row.title }}</a><small>{{ row.location_label }}</small></td><td>{{ row.category }}</td><td>{{ badge(row.priority) }}</td><td>{{ badge(row.status) }}</td><td>{{ row.updated_at }}</td><td><a href="{{ url_for('report_form',report_id=row.id) }}"
+                                                                                                                                                                                                                                                                                             aria-label="Edit {{ row.title }}">Edit</a></td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty"><h3>{{ 'No matching reports' if active.values()|select|list else 'No reports yet' }}</h3>{% if active.values()|select|list %}<a href="{{ url_for('reports') }}">Clear filters</a>{% else %}<a href="{{ url_for('report_form') }}">Create your first report</a>{% endif %}</div>{% endif %}</section>
+{% endblock %}
