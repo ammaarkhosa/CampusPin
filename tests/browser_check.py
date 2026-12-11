@@ -86,7 +86,9 @@ def main():
         page.on(
             "console",
             lambda message: (
-                console_errors.append(message.text) if message.type == "error" else None
+                console_errors.append(f"{message.text} ({message.location['url']})")
+                if message.type == "error"
+                else None
             ),
         )
         with server(db) as port:
@@ -188,6 +190,8 @@ def main():
             )
             page.get_by_role("button", name="Save changes").click()
             expect(page.locator("main")).to_contain_text("33.62")
+            # Let local assets finish before intentionally stopping the server.
+            page.wait_for_load_state("networkidle")
         # New OS process on the same port reads the committed SQLite file and signed session.
         with server(db, port):
             page.reload()
@@ -261,6 +265,7 @@ def main():
             expect(page.locator(".leaflet-marker-icon")).to_have_count(0)
             page.get_by_role("button", name="Log out").click()
             expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
+            page.wait_for_load_state("networkidle")
         assert not errors, errors
         unexpected = [
             line

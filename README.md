@@ -1,94 +1,132 @@
 # CampusPin
 
-CampusPin is a private, map-based campus maintenance workspace. Register, record a location, follow its status, and explore your reports on a map. Reports stay in the account that created them. The project does not dispatch work orders.
+CampusPin is a map-based campus maintenance and issue management system. Users can record maintenance issues with geographic coordinates, track their status, and explore their reports in a searchable list or on an interactive map. Each account has a private workspace.
 
-## Install from the ZIP on Windows
+## Features
 
-1. Extract the entire ZIP into a folder you can write to.
-2. Install Python 3.13 with pip if needed. Enable “Add python.exe to PATH” or install the Python launcher. The setup script also accepts Python 3.12.
-3. Double-click **setup.bat** to install the pinned packages and create a local SQLite database. First-time setup needs internet access.
-4. Double-click **start.bat**. Your default browser opens at **http://127.0.0.1:5000**. Keep the console open while using the site and press **Ctrl+C** in that console to stop it.
+- Sign up, sign in, and sign out with a password. The server scopes reports and dashboard data to the signed-in account.
+- Create, view, edit, and delete reports. Assign a category and priority, and move each issue through **Open**, **In progress**, and **Resolved**.
+- Pick a location on the map or enter latitude and longitude. The report map uses a street base layer and a toggleable marker overlay. Select a marker for a report preview and detail link.
+- Search by title, description, or location. Combine the search with category, status, and priority filters in the list or map.
+- Track status totals, category counts, resolution rate, high-priority unresolved issues, and recent reports. The dashboard recalculates when loaded or refreshed.
+- Use the responsive interface on desktop and mobile. Dates and times are displayed in UTC.
 
-Create an account for an empty workspace. To add the eight fictional demo reports, open PowerShell in the extracted folder after setup and run the command below. Choose an 8–128 character password when prompted, then sign in as **demo@campuspin.example**. Seeding skips an existing demo email.
+## Screenshots
 
-```powershell
-.\.venv\Scripts\python.exe -m flask --app app seed-demo
+The dashboard and report map below show fictional sample data.
+
+![CampusPin dashboard with status totals, category counts, and resolution rate](docs/screenshots/dashboard.png)
+
+![CampusPin report map with street tiles, an issue marker overlay, and a report popup](docs/screenshots/report-map.png)
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Server | Python 3.12 or 3.13, Flask, Werkzeug, Flask-WTF |
+| Persistence | SQLite via Python's `sqlite3` module |
+| Interface | Jinja, HTML, CSS, JavaScript, Bootstrap 5 |
+| Mapping | Leaflet 1.9.4 and OpenStreetMap raster tiles |
+| Verification | pytest and optional Playwright browser checks |
+
+Bootstrap and Leaflet ship with the application. See the [third-party notices](docs/THIRD_PARTY.md) for versions and attribution.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser <-->|HTML forms and report JSON| Flask
+    Flask <-->|Parameterized SQL| SQLite
+    Browser -->|Street tile requests| OSM[OpenStreetMap]
 ```
 
-The ZIP contains the application, documentation and bundled browser libraries. Setup creates a new virtual environment and database on the destination computer.
+Flask renders pages with Jinja and provides authenticated report data to Leaflet. Report writes use validated forms, CSRF protection, and owner-scoped queries. Passwords are hashed, and the browser session uses a signed cookie. The browser fetches street tiles separately from the report data.
 
-## Manual Windows setup in PowerShell
+## Database design
 
-Run in the project directory. Use `py -3.13` or `py -3.12` instead of `python` on the first line if your Python launcher manages multiple versions.
+| Table | Purpose |
+| --- | --- |
+| `users` | Account name, unique normalized email, password hash, and creation time |
+| `reports` | Owner, title, description, category, priority, status, location label, coordinates, and timestamps |
+
+A user can own many reports. Every report references one user through `reports.user_id`. SQLite enforces the foreign key, coordinate ranges, and permitted categories, priorities, and statuses. The local database is `instance/campuspin.sqlite3`. See the [schema](schema.sql) and [system design](docs/SDLC.md) for the full entity relationship diagram and route contracts.
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| `app.py` | Flask configuration, routes, authentication, validation, dashboard, and map endpoint |
+| `db.py`, `schema.sql` | SQLite connection management and schema |
+| `seed.py` | Optional fictional account and report data |
+| `templates/` | Server-rendered views and shared forms |
+| `static/` | Application styles, map JavaScript, and bundled browser libraries |
+| `setup.bat`, `start.bat`, `launch.py` | Windows setup and local launcher |
+| `tests/`, `docs/` | Automated checks, system design, and verification notes |
+
+## Installation and execution
+
+Get the source by cloning `https://github.com/ammaarkhosa/CampusPin.git` or downloading and extracting the GitHub ZIP. Install Python with pip. Python 3.13 is the verified version, and the Windows setup also accepts Python 3.12. First-time dependency installation requires internet access.
+
+### Windows
+
+1. Double-click **setup.bat** to create a virtual environment, install the pinned dependencies, and initialize SQLite.
+2. Double-click **start.bat** to start the server and open the default browser.
+
+To run the same setup from PowerShell, open it in the project directory.
 
 ```powershell
-python -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m flask --app app init-db
-.\.venv\Scripts\python.exe -m flask --app app seed-demo
 .\.venv\Scripts\python.exe -m flask --app app run
 ```
 
-Calling the virtual environment's interpreter directly also works when PowerShell script activation is restricted. To activate it optionally, run `.\.venv\Scripts\Activate.ps1`.
+If Python is on your PATH and you have no `py` launcher, use `python -m venv .venv` on the first line.
 
-## macOS or Linux
-
-Use a Python 3.12 or 3.13 interpreter with venv, pip, and SQLite support. Substitute `python3.12` if appropriate.
+### macOS and Linux
 
 ```sh
 python3.13 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m flask --app app init-db
-python -m flask --app app seed-demo
 python -m flask --app app run
 ```
 
-Open **http://127.0.0.1:5000**. Stop Flask with **Ctrl+C**. Skip the seed command for a blank installation. For unattended seeding the CLI also accepts an 8–128 character password in `CAMPUSPIN_DEMO_PASSWORD`. Remove that environment variable after use.
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) and register to start with an empty workspace. Press **Ctrl+C** in the server terminal to stop the application.
 
-## Use the workspace
+### Optional sample data
 
-- **Dashboard** shows your status totals, resolution rate, high-priority unresolved count, category distribution, and five newest reports. Rates use one decimal place where needed.
-- **New report** accepts a title, description, category, priority, location label and coordinates. Click the map or enter latitude and longitude manually. A new report starts Open.
-- **Reports** supports a literal, case-insensitive search in title, description and location. Category, status and priority filters combine with the search. Open a title to read, edit, locate or delete the record.
-- **Map** loads the same filtered records. Click a marker or focus it and press Enter. The layer control toggles the issue markers. The map and list link to one another with active filters.
-- **Edit report** can move the marker and change status. Delete requires a separate confirmation. Dates and times are displayed in UTC.
+After initializing the database, run `python -m flask --app app seed-demo` with the virtual environment active. On Windows you can run `.\.venv\Scripts\python.exe -m flask --app app seed-demo` directly. Choose a password when prompted and sign in as `demo@campuspin.example`. The command adds eight fictional reports and skips an existing account at that address.
 
-The fictional demo has three Open, three In progress and two Resolved records, with three high-priority unresolved and a 25% resolution rate. Its coordinates are illustrative. The map starts near Rawalpindi/Islamabad and fits matching reports when there are results.
+## Configuration and storage
 
-## Architecture and source guide
-
-The browser sends HTML forms to Flask. Flask verifies the session, CSRF token, ownership and form values, then reads or commits SQLite rows. Jinja renders HTML. Leaflet fetches the signed-in user's point data from Flask and street tiles from OpenStreetMap. Bootstrap and Leaflet code load from local files. Only the street imagery depends on an external service during normal use.
-
-| File | Responsibility |
+| Setting | Purpose |
 | --- | --- |
-| `app.py` | Application factory, validation, authentication, owner-scoped CRUD, filters, dashboard and map JSON |
-| `db.py`, `schema.sql` | Request-scoped connections, constraints, indexes and idempotent initialization |
-| `seed.py` | Explicit, transactional fictional dataset |
-| `templates/` | Server-rendered pages, shared form controls, map and account layouts |
-| `static/js/` | Shared tile setup, report markers and coordinate picker |
-| `static/css/style.css`, `static/vendor/` | Interface styles and bundled browser libraries |
-| `launch.py`, `start.bat`, `setup.bat` | Windows installation and local browser launch |
-| `tests/` | Isolated Flask tests and optional Chrome acceptance run |
-| `docs/` | System design, route contracts, third-party notices and verification results |
+| `SECRET_KEY` | Session signing key. If unset, CampusPin creates a persistent key in the local instance folder |
+| `CAMPUSPIN_HTTPS=1` | Enables the Secure cookie flag when serving over HTTPS |
+| `CAMPUSPIN_LAT`, `CAMPUSPIN_LNG`, `CAMPUSPIN_ZOOM` | Initial map center and zoom |
 
-## Verification
+Stop the app before backing up or restoring `instance/`. To reset the database, move the directory to a safe location, then rerun initialization. Keep backups and the active instance directory private.
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m pip check
+## Testing
+
+Run the following in the virtual environment.
+
+```sh
+python -m pip check
+python -m pytest -q
 ```
 
-On an activated environment use `python -m pytest -q`. Tests create temporary databases. Browser regression and live tile checks have separate commands. [Test report](docs/TEST_REPORT.md)
+The tests use temporary SQLite databases and cover authentication, permissions, report CRUD, persistence, search and dashboard calculations. The optional Chrome suite also checks marker interaction and responsive layouts. See the [test report](docs/TEST_REPORT.md) for browser commands and recorded results.
 
-## Configuration, maintenance and troubleshooting
+## Known limitations
 
-- The default database and stable session-signing key are created in ignored `instance/`. Keep this directory private. To supply your own persistent secret set `SECRET_KEY`. Changing it invalidates existing sessions. Set `CAMPUSPIN_HTTPS=1` only when serving over HTTPS to enable Secure cookies.
-- To change the initial map view, set `CAMPUSPIN_LAT`, `CAMPUSPIN_LNG` and `CAMPUSPIN_ZOOM` to valid numeric values before starting Flask. Use latitude within ±85 for the street map, longitude within ±180 and zoom 0–19.
-- **Backup** by stopping the server and copying the entire `instance` directory to a private location. **Restore** with the server stopped. Rename the current instance directory as a backup, copy the saved one into place and restart.
-- **Reset** only when you intend to remove all local accounts and reports. Stop the server, verify your backup, and move `instance` aside. Run setup again for a fresh database, then seed if wanted. Delete the old backup yourself only after verifying the reset. Neither launcher deletes records.
-- If Python opens the Microsoft Store or cannot be found, use the installed Python launcher or install Python with PATH enabled. If a dependency is missing, rerun setup. If port 5000 is busy, stop the existing instance or run `python -m flask --app app run --port 5001` in the activated environment and open that port.
-- If a POST returns 400 after an idle session, reload the form for a fresh CSRF token and submit again. If the map cannot load street tiles, use the list or numeric coordinates and retry when connected. CampusPin does not cache offline tile packs.
-- Test dependency upgrades in a fresh virtual environment, rerun both suites and update the pins and license notes together. The local development server has debug disabled by default. A production deployment would also need a production WSGI server, HTTPS, rate limiting, password recovery, email verification and moderation.
+- Workspaces are account-scoped. Shared queues, staff roles, notifications, and work-order dispatch are outside the current feature set.
+- OpenStreetMap tiles need an internet connection. Report markers and manual coordinates remain available if tiles fail.
+- The included launcher serves on localhost and uses Werkzeug's development server. Public hosting requires a production WSGI server, HTTPS, and additional operational controls.
+- Windows is the verified installation environment. macOS and Linux instructions are provided for local setup.
 
-[SDLC and traceability](docs/SDLC.md) · [Third-party notices](docs/THIRD_PARTY.md)
+## Author
+
+Ammaar Khosa. [GitHub profile](https://github.com/ammaarkhosa)

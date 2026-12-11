@@ -1,21 +1,20 @@
-# Acceptance test record
+# Verification report
 
-Tested on 11 December 2026 on Windows 10 x64 build 19045. Runtime was Python 3.13.14, pip 26.1.2, SQLite 3.50.4, Flask 3.1.3, Flask-WTF 1.3.0 and pytest 9.2.0. Browser runs used installed Chrome 158.0.8127.108 with Playwright 1.66.0. Browser tooling was installed in a temporary directory outside the application's dependencies.
+Tested on 11 December 2026 on Windows 10 x64 build 19045. Runtime was Python 3.13.14, pip 26.1.2, SQLite 3.50.4, Flask 3.1.3, Flask-WTF 1.3.0 and pytest 9.2.0. Browser runs used Chrome 158.0.8127.108 with Playwright 1.66.0. Browser tooling is an optional test dependency.
 
 ## Results
 
 | Check | Observed result |
 | --- | --- |
-| Final `.\.venv\Scripts\python.exe -m pytest -q` | **32 passed in 36.98s** |
-| Final `.\.venv\Scripts\python.exe -m pip check` | No broken requirements found |
-| Fresh extraction of CampusPin-Windows.zip | setup.bat created a new environment and SQLite database. The optional seed command created eight reports. pip check found no broken requirements and **32 tests passed in 20.70s** on Windows with Python 3.13 |
-| Empty source copy in a Windows path containing spaces | setup.bat /demo created its own venv, installed the pinned dependencies, initialized SQLite and created eight reports. The then-current suite passed **29 tests in 22.23s** in that copy |
+| `.\.venv\Scripts\python.exe -m pytest -q` | **32 passed in 47.64s** |
+| `.\.venv\Scripts\python.exe -m pip check` | No broken requirements found |
+| Fresh source extraction on Windows | setup.bat created a new virtual environment and SQLite database. The optional seed command created eight reports. pip check found no broken requirements and 32 tests passed in 20.70s |
 | Repeat initialization and seed | init-db preserved records. Second seed reported “Demo email already exists. Seeding skipped.” The final suite also verified preservation of a pre-existing ordinary account with the demo email |
 | Installed project start.bat | Opened the default browser at the local URL. GET / redirected to /login, which returned HTTP 200. Local CSS and Bootstrap JS returned HTTP 200 |
-| Prepared demo account | Dashboard rendered totals 8 / 3 / 3 / 2, 25% resolved and 3 high-priority unresolved. All eight report markers fit inside the map. Enter on a focused marker opened a popup labeled fictional demo data |
+| Fictional sample account | Dashboard rendered 8 total reports, including 3 Open, 3 In progress and 2 Resolved, with a 25% resolution rate and 3 high-priority unresolved reports. All eight markers fit inside the map. Enter on a focused marker opened its popup |
 | Browser regression | Passed account creation, login, location click, manual coordinate entry, create, detail, popup, overlay off/on, edit, filter, delete, logout and a real server process restart |
 | Responsive and keyboard | Nine page types at each of 360, 768 and 1440 pixels, 27 checks. No page-wide horizontal overflow. Visible main heading and labeled visible form controls. Skip link, mobile menu and keyboard marker activation worked |
-| Console and degraded services | No uncaught JavaScript errors observed. Expected resource errors only during deliberate failures. Blocked tile requests showed a warning while markers and coordinate entry worked. Failed JSON showed a retry link which recovered. Missing Leaflet displayed a fallback message |
+| Console and degraded services | The final run observed no uncaught JavaScript errors. Blocked tile requests showed a warning while markers and coordinate entry worked. Failed JSON showed a retry link which recovered. Missing Leaflet displayed a fallback message |
 | Accessibility and visual inspection | Reviewed desktop sign-in, populated dashboard and report map in Chrome. Calculated 11 foreground/background text pairs including primary action, statuses, muted text and errors. Lowest measured ratio was 5.72 to 1 |
 | Separate live street tiles | Chrome decoded a real 256-pixel OpenStreetMap tile at the default map center with attribution visible. A second check of the prepared eight-pin map displayed actual street imagery |
 
@@ -49,8 +48,8 @@ Remove-Item Env:\PYTHONPATH
 
 The default browser regression intercepts OSM requests and deliberately fails them. Report data, Flask, SQLite, Leaflet, marker icons, popups and interaction controls are real. The separate `--live` command opens one ordinary map view with normal network access. It requires internet access.
 
-## Corrections and coverage limits
+One browser run reported a connection reset in Chrome. The test now waits for pending requests before the intentional server shutdowns. The regression run and the live tile check both passed afterward.
 
-An initial route test exposed a missing application context when invoking seed-demo through Flask's test CLI runner. The two database commands now explicitly request an application context. The complete suite passed after the correction. A launcher check that used a fixed three-second startup delay failed to connect. Running the actual batch entry point and checking the active server confirmed startup and HTTP 200; the launcher opens the browser after the port is bound.
+## Coverage limits
 
-The first review matched application capabilities to the routes and observations above. The second covered owner binding, CSRF, text rendering, database persistence across processes, live and unavailable tiles, setup and documentation. No failing acceptance check remained in the executed Windows environment. macOS/Linux installation, physical mobile devices, a full assistive-technology audit and production hosting were outside the executed checks. Live tiles depend on the external service and internet connection.
+The checks covered Windows and Chrome, including browser viewport simulation. macOS and Linux installation, physical mobile devices, a full assistive-technology audit and production hosting remain outside this verification. Live tiles depend on OpenStreetMap service availability and an internet connection.

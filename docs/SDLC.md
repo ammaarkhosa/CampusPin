@@ -1,8 +1,8 @@
-# CampusPin development record
+# CampusPin system design
 
-## Scope and requirements
+## Scope and verification
 
-CampusPin supports private accounts, persistent report CRUD, a calculated dashboard and an interactive map with an independent point layer.
+CampusPin supports private accounts, persistent issue reporting, a dashboard calculated from stored reports, and an interactive map with an independent report layer. The table links each capability to its implementation and regression coverage.
 
 | ID | Outcome | Implementation | Observable check |
 | --- | --- | --- | --- |
@@ -57,7 +57,7 @@ erDiagram
     }
 ```
 
-**Use cases.** A visitor registers or signs in. A signed-in user opens the dashboard, searches records, creates an issue, selects its location, reads a marker, updates a status or confirms a deletion. Logging out ends the private session. Demo seeding is a local operator command.
+**Use cases.** A visitor registers or signs in. A signed-in user can search reports, record an issue at a location, inspect a map marker, update a status, or confirm deletion. The dashboard summarizes the account's reports. Logging out ends the session. The seeding command creates a fictional sample account on request.
 
 **Data flow.** A user posts a CSRF-protected form. The route gets the owner from the signed session, validates values, commits a SQLite transaction and redirects to a GET. Recent reports, counts, and JSON reflect the next read of those rows. Report-specific reads and writes require both the report ID and the owner. A missing or foreign record produces the same 404.
 
