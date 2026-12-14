@@ -2,11 +2,11 @@ import sqlite3
 from urllib.parse import urlencode
 
 import pytest
+from conftest import ACCOUNT, REPORT, post
 from flask import template_rendered
 from werkzeug.security import check_password_hash
 
 from app import create_app
-from conftest import ACCOUNT, REPORT, post
 from db import get_db, init_db
 
 
@@ -72,19 +72,19 @@ def test_invalid_signup(client, field, value):
     assert post(client, "/signup", {**ACCOUNT, field: value}).status_code == 400
 
 
-def test_protection_stale_session(app, client, signed):
+def test_protection_stale_session(app, client, signed, admin):
     for path in (
         "/logout",
         "/reports/new",
-        "/reports/1/edit",
-        "/reports/1/delete",
         "/login",
         "/signup",
     ):
         assert client.post(path).status_code == 400
-    with app.app_context():
-        with get_db() as db:
-            db.execute("DELETE FROM users")
+    for path in ("/reports/1/edit", "/reports/1/delete"):
+        assert admin.post(path).status_code == 400
+        assert signed.post(path).status_code == 403
+    with app.app_context(), get_db() as db:
+        db.execute("DELETE FROM users")
     for path in (
         "/dashboard",
         "/reports",
@@ -124,7 +124,7 @@ def test_invalid_report(signed, field, value):
     assert signed.get("/api/reports/map").json == {"reports": []}
 
 
-def test_crud_restart(app, signed):
+def test_crud_restart(app, signed, admin):
     response = post(
         signed, "/reports/new", {**REPORT, "status": "Resolved", "user_id": 999}
     )
@@ -132,20 +132,18 @@ def test_crud_restart(app, signed):
     assert path == "/reports/1"
     new = signed.get("/api/reports/map").json["reports"][0]
     assert new["status"] == "Open" and new["title"] == REPORT["title"]
-    changes = dict(
-        title="Updated desk",
-        description="Loose lower supports",
-        category="Furniture",
-        priority="Low",
-        status="Resolved",
-        location_label="West hall",
-        latitude="0",
-        longitude="-180",
-    )
-    assert (
-        post(signed, path + "/edit", {**changes, "status": "Done"}).status_code == 400
-    )
-    assert post(signed, path + "/edit", changes).location == path
+    changes = {
+        "title": "Updated desk",
+        "description": "Loose lower supports",
+        "category": "Furniture",
+        "priority": "Low",
+        "status": "Resolved",
+        "location_label": "West hall",
+        "latitude": "0",
+        "longitude": "-180",
+    }
+    assert post(admin, path + "/edit", {**changes, "status": "Done"}).status_code == 400
+    assert post(admin, path + "/edit", changes).location == path
     # Rebuild the app and sign in again against the same database.
     restarted = create_app(
         {
@@ -158,10 +156,13 @@ def test_crud_restart(app, signed):
     post(fresh, "/login", ACCOUNT)
     updated = fresh.get("/api/reports/map").json["reports"][0]
     assert updated == {**changes, "id": 1, "latitude": 0, "longitude": -180}
-    assert fresh.get(path + "/delete").status_code == 200
+    assert fresh.get(path + "/delete").status_code == 403
+    manager = restarted.test_client()
+    post(manager, "/login", {**ACCOUNT, "email": "manager@example.org"})
+    assert manager.get(path + "/delete").status_code == 200
     assert fresh.get(path).status_code == 200
     assert (
-        post(fresh, path + "/delete", {}, follow=True).data.count(b"Report deleted.")
+        post(manager, path + "/delete", {}, follow=True).data.count(b"Report deleted.")
         == 1
     )
     assert fresh.get(path).status_code == 404
@@ -174,11 +175,11 @@ def test_owner_boundary(app, signed):
     second = {**ACCOUNT, "email": "other@example.org"}
     post(other, "/signup", second)
     post(other, "/login", second)
-    for path in ("/reports/1", "/reports/1/edit", "/reports/1/delete"):
-        assert other.get(path).status_code == 404
+    assert other.get("/reports/1").status_code == 404
     for suffix in ("edit", "delete"):
+        assert other.get("/reports/1/" + suffix).status_code == 403
         assert (
-            post(other, "/reports/1/" + suffix, REPORT, "/dashboard").status_code == 404
+            post(other, "/reports/1/" + suffix, REPORT, "/dashboard").status_code == 403
         )
     assert stats(app, other)["total"] == 0
     for path in ("/reports?q=fixture", "/map?focus=1", "/dashboard"):
@@ -190,7 +191,7 @@ def test_owner_boundary(app, signed):
     ]
 
 
-def test_counts_seed_and_filters(app, client, monkeypatch):
+def test_counts_seed_and_filters(app, client, monkeypatch, admin):
     runner = app.test_cli_runner()
     monkeypatch.setenv("CAMPUSPIN_DEMO_PASSWORD", ACCOUNT["password"])
     assert runner.invoke(args=["seed-demo"]).exit_code == 0
@@ -201,9 +202,12 @@ def test_counts_seed_and_filters(app, client, monkeypatch):
     assert dashboard["category_counts"]["Furniture"] == 2
     assert [r["id"] for r in dashboard["recent"]] == [8, 7, 6, 5, 4]
     query = urlencode(
-        dict(
-            q="COURTYARD", category="Water & sanitation", priority="High", status="Open"
-        )
+        {
+            "q": "COURTYARD",
+            "category": "Water & sanitation",
+            "priority": "High",
+            "status": "Open",
+        }
     )
     result = client.get("/api/reports/map?" + query)
     assert result.headers["Cache-Control"] == "no-store"
@@ -217,20 +221,20 @@ def test_counts_seed_and_filters(app, client, monkeypatch):
         assert b"No matching reports" in client.get("/reports?" + query).data
     for path in ("/api/reports/map", "/map", "/reports"):
         assert client.get(path + "?priority=X").status_code == 400
-    post(client, "/reports/3/delete", {})
+    assert post(admin, "/reports/3/delete", {}).status_code == 302
     assert "skipped" in runner.invoke(args=["seed-demo"]).output
     assert stats(app, client)["total"] == 7
     assert stats(app, client)["high"] == 2
 
 
-def test_empty_and_live_stats(app, signed):
+def test_empty_and_live_stats(app, signed, admin):
     empty = stats(app, signed)
     assert (empty["total"], empty["high"], empty["rate"]) == (0, 0, 0)
     post(signed, "/reports/new", REPORT)
     assert stats(app, signed)["high"] == 1
-    post(signed, "/reports/1/edit", {**REPORT, "status": "Resolved"})
+    post(admin, "/reports/1/edit", {**REPORT, "status": "Resolved"})
     assert stats(app, signed)["rate"] == 100
-    post(signed, "/reports/1/delete", {})
+    post(admin, "/reports/1/delete", {})
     assert stats(app, signed)["total"] == 0
 
 
@@ -279,17 +283,17 @@ def test_seed_preserves_existing_account(app, client):
     ]
 
 
-def test_edit_updates_timestamp_and_retains_invalid_input(app, signed):
+def test_edit_updates_timestamp_and_retains_invalid_input(app, signed, admin):
     post(signed, "/reports/new", REPORT)
     with app.app_context(), get_db() as db:
         db.execute("UPDATE reports SET updated_at='2000-01-01 00:00:00' WHERE id=1")
     invalid = post(
-        signed,
+        admin,
         "/reports/1/edit",
         {**REPORT, "status": "Open", "title": "New title", "latitude": "91"},
     )
     assert invalid.status_code == 400 and b'value="New title"' in invalid.data
-    post(signed, "/reports/1/edit", {**REPORT, "status": "Resolved"})
+    post(admin, "/reports/1/edit", {**REPORT, "status": "Resolved"})
     with app.app_context():
         row = get_db().execute("SELECT updated_at FROM reports WHERE id=1").fetchone()
         assert row["updated_at"] > "2000-01-01 00:00:00"
@@ -305,3 +309,107 @@ def test_database_failure_has_friendly_page(app, signed, monkeypatch):
     page = signed.get("/dashboard")
     assert page.status_code == 500 and b"Request interrupted" in page.data
     assert b"internal database diagnostic" not in page.data
+
+
+def test_regular_user_cannot_escalate_or_modify_reports(app, client):
+    forged = {**ACCOUNT, "role": "admin", "is_admin": "1"}
+    assert post(client, "/signup", forged).status_code == 302
+    assert post(client, "/login", forged).status_code == 302
+    with client.session_transaction() as session:
+        session["role"] = "admin"
+    data = {**REPORT, "status": "Resolved", "role": "admin", "user_id": "99"}
+    assert post(client, "/reports/new", data).status_code == 302
+    for path in ("/reports", "/reports/1", "/dashboard"):
+        page = client.get(path + "?role=admin").data
+        assert b"Administrator" not in page
+        assert b"/reports/1/edit" not in page and b"/reports/1/delete" not in page
+    for report_id in (1, 999):
+        for action in ("edit", "delete"):
+            path = f"/reports/{report_id}/{action}?role=admin"
+            assert client.get(path).status_code == 403
+            assert post(client, path, data, "/dashboard").status_code == 403
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT role FROM users").fetchone()[0] == "user"
+        row = db.execute("SELECT * FROM reports").fetchone()
+        assert row["user_id"] == 1 and row["status"] == "Open"
+
+
+def test_promotion_and_database_enforcement(app, signed):
+    runner = app.test_cli_runner()
+    missing = runner.invoke(args=["make-admin", "missing@example.org"])
+    assert missing.exit_code != 0 and "Account not found" in missing.output
+    result = runner.invoke(args=["make-admin", "  STUDENT@example.com  "])
+    assert result.exit_code == 0 and "Promoted" in result.output
+    assert b"Administrator" in signed.get("/dashboard").data
+    repeated = runner.invoke(args=["make-admin", ACCOUNT["email"]])
+    assert repeated.exit_code == 0 and "already" in repeated.output
+    other = {**ACCOUNT, "email": "other@example.org"}
+    assert post(app.test_client(), "/signup", other).status_code == 302
+    rejected = runner.invoke(args=["make-admin", other["email"]])
+    assert rejected.exit_code != 0 and "Another administrator" in rejected.output
+    with app.app_context():
+        init_db()
+        db = get_db()
+        for role in ("admin", "invalid"):
+            with pytest.raises(sqlite3.IntegrityError), db:
+                db.execute(
+                    "UPDATE users SET role=? WHERE email=?", (role, other["email"])
+                )
+        assert (
+            db.execute("SELECT count(*) FROM users WHERE role='admin'").fetchone()[0]
+            == 1
+        )
+        # Simulate a role change while an authenticated session is still open.
+        with db:
+            db.execute("UPDATE users SET role='user' WHERE role='admin'")
+    assert signed.get("/reports/1/edit").status_code == 403
+    assert b"Administrator" not in signed.get("/dashboard").data
+
+
+def test_global_reports_and_owner_visibility(app, signed, admin):
+    another = app.test_client()
+    account = {**ACCOUNT, "email": "other@example.org"}
+    post(another, "/signup", account)
+    post(another, "/login", account)
+    post(signed, "/reports/new", REPORT)
+    post(another, "/reports/new", {**REPORT, "title": "Broken lamp"})
+    assert (
+        post(admin, "/reports/1/edit", {**REPORT, "status": "Resolved"}).status_code
+        == 302
+    )
+    dashboard = stats(app, admin)
+    assert (dashboard["total"], dashboard["high"], dashboard["rate"]) == (2, 1, 50)
+    assert dashboard["category_counts"] == {"Electrical": 2}
+    assert [row["id"] for row in dashboard["recent"]] == [2, 1]
+    assert stats(app, signed)["rate"] == 100 and stats(app, another)["rate"] == 0
+    assert len(admin.get("/api/reports/map").json["reports"]) == 2
+    query = "?q=lamp&priority=High&category=Electrical&status=Open"
+    assert b"Broken lamp" in admin.get("/reports" + query).data
+    assert admin.get("/api/reports/map" + query).json["reports"][0]["id"] == 2
+    assert signed.get("/api/reports/map" + query).json["reports"] == []
+    assert admin.get("/reports/2").status_code == 200
+    assert post(admin, "/reports/2/delete", {}).status_code == 302
+    assert stats(app, another)["total"] == 0
+    assert post(admin, "/logout", {}, "/dashboard").status_code == 302
+    assert admin.get("/reports/1/edit").location.endswith("/login")
+    assert admin.get("/api/reports/map").status_code == 401
+
+
+def test_legacy_migration_preserves_data(app, signed):
+    post(signed, "/reports/new", REPORT)
+    with app.app_context():
+        db = get_db()
+        # Recreate the previous five-column users table with an existing report.
+        with db:
+            db.execute("DROP INDEX users_single_admin")
+            db.execute("ALTER TABLE users DROP COLUMN role")
+        user = tuple(db.execute("SELECT * FROM users").fetchone())
+        report = tuple(db.execute("SELECT * FROM reports").fetchone())
+        init_db()
+        init_db()
+        assert tuple(db.execute("SELECT * FROM users").fetchone()) == (*user, "user")
+        assert tuple(db.execute("SELECT * FROM reports").fetchone()) == report
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert post(app.test_client(), "/login", ACCOUNT).status_code == 302
+    assert signed.get("/reports/1/edit").status_code == 403

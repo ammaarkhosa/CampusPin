@@ -11,9 +11,10 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from werkzeug.serving import make_server
+
 from app import create_app
 from db import init_db
-from werkzeug.serving import make_server
 
 
 def serve(database, connection, port):
@@ -178,6 +179,41 @@ def main():
             toggle.check()
             page.locator(".leaflet-marker-icon").click()
             popup.get_by_role("link", name="View report").click()
+            expect(page.get_by_role("link", name="Edit report")).to_have_count(0)
+            expect(page.get_by_role("link", name="Delete report")).to_have_count(0)
+            expect(page.locator(".admin-label")).to_have_count(0)
+            for width in (360, 768, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                for path in ("/dashboard", "/reports", "/reports/1", "/map"):
+                    page.goto(base + path)
+                    check_layout(page)
+                    expect(
+                        page.locator('a[href$="/edit"], a[href$="/delete"]')
+                    ).to_have_count(0)
+            page.get_by_role("button", name="Log out").click()
+
+            # Use a second registered account and promote it outside the browser.
+            manager = {**credentials, "email": "manager@example.org"}
+            page.get_by_role("link", name="Create an account").click()
+            fill(
+                page,
+                {**manager, "confirm": manager["password"], "name": "Site Manager"},
+            )
+            page.get_by_role("button", name="Create account").click()
+            application = create_app(
+                {"DATABASE": db, "SECRET_KEY": "browser-test-only"}
+            )
+            result = application.test_cli_runner().invoke(
+                args=["make-admin", manager["email"]]
+            )
+            assert result.exit_code == 0, result.output
+            fill(page, manager)
+            page.get_by_role("button", name="Sign in").click()
+            expect(page.locator(".admin-label")).to_have_text("Administrator")
+            expect(page.locator(".metric-1 strong")).to_have_text("1")
+            page.locator("nav").get_by_role("link", name="Map", exact=True).click()
+            page.locator(".leaflet-marker-icon").click()
+            popup.get_by_role("link", name="View report").click()
             page.get_by_role("link", name="Edit report").click()
             fill(
                 page,
@@ -274,7 +310,7 @@ def main():
         ]
         assert not unexpected, unexpected
         print(
-            "Passed browser CRUD, process restart, map interactions, fallback states, keyboard and 27 responsive page checks."
+            "Passed both roles, CRUD, process restart, map interactions, fallback states, keyboard and 39 responsive page checks."
         )
         browser.close()
 

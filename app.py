@@ -22,7 +22,7 @@ from flask import (
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from db import close_db, get_db, init_command
+from db import close_db, get_db, init_command, make_admin
 from seed import seed_command
 
 CATEGORIES = (
@@ -55,11 +55,19 @@ def local_secret(directory):
     return key.read_bytes()
 
 
-def owned_report(report_id):
+def report_scope():
+    """Administrators can read every report. Other accounts see only their own."""
+    if g.user["role"] == "admin":
+        return "1=1", []
+    return "user_id = ?", [g.user["id"]]
+
+
+def visible_report(report_id):
+    scope, values = report_scope()
     report = (
         get_db()
         .execute(
-            "SELECT * FROM reports WHERE id=? AND user_id=?", (report_id, g.user["id"])
+            f"SELECT * FROM reports WHERE id = ? AND {scope}", (report_id, *values)
         )
         .fetchone()
     )
@@ -70,8 +78,8 @@ def owned_report(report_id):
 
 def report_filters():
     """Only constant column names enter SQL. Every submitted value is bound."""
-    conditions = ["user_id = ?"]
-    values = [g.user["id"]]
+    scope, values = report_scope()
+    conditions = [scope]
     active = {name: request.args.get(name, "").strip() for name in ("q", *FILTERS)}
     for column, choices in FILTERS.items():
         if active[column]:
@@ -136,6 +144,7 @@ def create_app(test_config=None):
     app.teardown_appcontext(close_db)
     app.cli.add_command(init_command)
     app.cli.add_command(seed_command)
+    app.cli.add_command(make_admin)
 
     @app.before_request
     def load_user():
@@ -145,7 +154,9 @@ def create_app(test_config=None):
         if "user_id" in session:
             g.user = (
                 get_db()
-                .execute("SELECT id,name FROM users WHERE id=?", (session["user_id"],))
+                .execute(
+                    "SELECT id,name,role FROM users WHERE id=?", (session["user_id"],)
+                )
                 .fetchone()
             )
             if g.user is None:
@@ -154,6 +165,9 @@ def create_app(test_config=None):
             if request.endpoint == "map_data":
                 return jsonify(error="Sign in to view reports."), 401
             return redirect(url_for("login"))
+        # Check both GET and POST before looking up any administrative target.
+        if request.endpoint in ("edit", "delete") and g.user["role"] != "admin":
+            abort(403)
 
     CSRFProtect(app)
 
@@ -165,7 +179,11 @@ def create_app(test_config=None):
 
     @app.context_processor
     def options():
-        return dict(categories=CATEGORIES, statuses=STATUSES, priorities=PRIORITIES)
+        return {
+            "categories": CATEGORIES,
+            "statuses": STATUSES,
+            "priorities": PRIORITIES,
+        }
 
     @app.get("/")
     def index():
@@ -234,30 +252,30 @@ def create_app(test_config=None):
     @app.get("/dashboard")
     def dashboard():
         db = get_db()
-        owner = (g.user["id"],)
+        scope, values = report_scope()
         counts = dict.fromkeys(STATUSES, 0)
         counts.update(
             dict(
                 db.execute(
-                    "SELECT status,count(*) FROM reports WHERE user_id=? GROUP BY status",
-                    owner,
+                    f"SELECT status,count(*) FROM reports WHERE {scope} GROUP BY status",
+                    values,
                 )
             )
         )
         total = sum(counts.values())
         category_counts = dict(
             db.execute(
-                "SELECT category,count(*) FROM reports WHERE user_id=? GROUP BY category",
-                owner,
+                f"SELECT category,count(*) FROM reports WHERE {scope} GROUP BY category",
+                values,
             )
         )
         high = db.execute(
-            "SELECT count(*) FROM reports WHERE user_id=? AND priority='High' AND status!='Resolved'",
-            owner,
+            f"SELECT count(*) FROM reports WHERE {scope} AND priority='High' AND status!='Resolved'",
+            values,
         ).fetchone()[0]
         recent = db.execute(
-            "SELECT * FROM reports WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 5",
-            owner,
+            f"SELECT * FROM reports WHERE {scope} ORDER BY created_at DESC,id DESC LIMIT 5",
+            values,
         ).fetchall()
         return render_template(
             "dashboard.html",
@@ -279,9 +297,11 @@ def create_app(test_config=None):
         return render_template("reports.html", rows=rows.fetchall(), active=active)
 
     @app.route("/reports/new", methods=["GET", "POST"])
-    @app.route("/reports/<int:report_id>/edit", methods=["GET", "POST"])
+    @app.route(
+        "/reports/<int:report_id>/edit", methods=["GET", "POST"], endpoint="edit"
+    )
     def report_form(report_id=None):
-        existing = owned_report(report_id) if report_id is not None else None
+        existing = visible_report(report_id) if report_id is not None else None
         errors = {}
         if request.method == "POST":
             data, errors = validate_report(request.form, existing is not None)
@@ -311,7 +331,7 @@ def create_app(test_config=None):
                             """UPDATE reports SET title=?,description=?,location_label=?,category=?,
                             priority=?,status=?,latitude=?,longitude=?,updated_at=CURRENT_TIMESTAMP
                             WHERE id=? AND user_id=?""",
-                            (*values, report_id, g.user["id"]),
+                            (*values, report_id, existing["user_id"]),
                         )
                 flash("Report updated." if existing else "Report created.")
                 return redirect(url_for("detail", report_id=report_id))
@@ -322,17 +342,17 @@ def create_app(test_config=None):
 
     @app.get("/reports/<int:report_id>")
     def detail(report_id):
-        return render_template("report_detail.html", report=owned_report(report_id))
+        return render_template("report_detail.html", report=visible_report(report_id))
 
     @app.route("/reports/<int:report_id>/delete", methods=["GET", "POST"])
     def delete(report_id):
-        report = owned_report(report_id)
+        report = visible_report(report_id)
         if request.method == "POST":
             db = get_db()
             with db:
                 db.execute(
                     "DELETE FROM reports WHERE id=? AND user_id=?",
-                    (report_id, g.user["id"]),
+                    (report_id, report["user_id"]),
                 )
             flash("Report deleted.")
             return redirect(url_for("reports"))
@@ -359,6 +379,7 @@ def create_app(test_config=None):
         code = error.code
         message = {
             400: "Check the form values or reload the page for a fresh form.",
+            403: "Only the administrator can edit or delete reports.",
             404: "This page or report is unavailable.",
             413: "The submitted form is too large.",
             500: "The request could not be completed. Please try again.",
@@ -369,6 +390,6 @@ def create_app(test_config=None):
             return jsonify(error=message), code
         return render_template("error.html", code=code, message=message), code
 
-    for code in (400, 404, 413, 500):
+    for code in (400, 403, 404, 413, 500):
         app.register_error_handler(code, error_page)
     return app

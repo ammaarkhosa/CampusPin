@@ -7,8 +7,9 @@
       <p class="eyebrow">Report #{{ report.id }}</p>
       <h1>{{ report.title }}</h1>
     </div>
-    <a class="button primary"
-       href="{{ url_for('report_form',report_id=report.id) }}">Edit report</a>
+    {% if g.user.role == 'admin' %}
+      <a class="button primary" href="{{ url_for('edit', report_id=report.id) }}">Edit report</a>
+    {% endif %}
   </header>
   <div class="overview-grid">
     <section class="panel card-pad">
@@ -46,5 +47,7 @@
       <a href="{{ url_for('map_page',focus=report.id) }}">Locate on map ↗</a>
     </section>
   </div>
-  <a class="danger-link"
-     href="{{ url_for('delete',report_id=report.id) }}">Delete report</a>{% endblock %}
+  {% if g.user.role == 'admin' %}
+    <a class="danger-link" href="{{ url_for('delete', report_id=report.id) }}">Delete report</a>
+  {% endif %}
+{% endblock %}

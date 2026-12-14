@@ -5,7 +5,7 @@
     <div>
       <p class="eyebrow"><span class="rule"></span>Dashboard</p>
       <h1>Workspace overview</h1>
-      <p class="sub">Track the condition of your campus, one report at a time.</p>
+      <p class="sub">{{ 'Report activity across all accounts.' if g.user.role == 'admin' else 'Track the progress of your reports.' }}</p>
     </div>
     <a class="button primary" href="{{ url_for('report_form') }}"><span aria-hidden="true">＋</span> New report</a>
   </header>

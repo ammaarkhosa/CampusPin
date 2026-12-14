@@ -1,22 +1,23 @@
 # Verification report
 
-Tested on 11 December 2026 on Windows 10 x64 build 19045. Runtime was Python 3.13.14, pip 26.1.2, SQLite 3.50.4, Flask 3.1.3, Flask-WTF 1.3.0 and pytest 9.2.0. Browser runs used Chrome 158.0.8127.108 with Playwright 1.66.0. Browser tooling is an optional test dependency.
+The role-based access update was tested twice on 14 December 2026 using Windows, Python 3.13.14, SQLite 3.50.4 and Chrome 158.0.8127.108. Python dependencies are pinned in [requirements.txt](../requirements.txt). Playwright is an optional test dependency.
 
 ## Results
 
 | Check | Observed result |
 | --- | --- |
-| `.\.venv\Scripts\python.exe -m pytest -q` | **32 passed in 47.64s** |
-| `.\.venv\Scripts\python.exe -m pip check` | No broken requirements found |
-| Fresh source extraction on Windows | setup.bat created a new virtual environment and SQLite database. The optional seed command created eight reports. pip check found no broken requirements and 32 tests passed in 20.70s |
+| `.\.venv\Scripts\python.exe -m pytest -q` | First pass **36 passed in 82.15s**. Second pass **36 passed in 80.71s** |
+| `.\.venv\Scripts\python.exe -m pip check` | Both passes reported no broken requirements |
+| Migration | Repeated initialization preserved all original user and report fields. Two concurrent initializations on a database copy also passed. SQLite integrity and foreign key checks passed |
+| Promotion | Two separate CLI processes competed to promote different accounts in a temporary database. One succeeded, one was rejected and one administrator remained. SQLite also rejected a direct second administrator update |
+| Authorization | Both runs checked fresh registrations, account and role changes during active sessions, forged roles, forged owners and statuses, cross-account reads, and direct GET and POST attempts. Unauthorized edit and delete requests returned 403. Missing CSRF tokens on permitted administrator routes returned 400 |
 | Repeat initialization and seed | init-db preserved records. Second seed reported “Demo email already exists. Seeding skipped.” The final suite also verified preservation of a pre-existing ordinary account with the demo email |
-| Installed project start.bat | Opened the default browser at the local URL. GET / redirected to /login, which returned HTTP 200. Local CSS and Bootstrap JS returned HTTP 200 |
-| Fictional sample account | Dashboard rendered 8 total reports, including 3 Open, 3 In progress and 2 Resolved, with a 25% resolution rate and 3 high-priority unresolved reports. All eight markers fit inside the map. Enter on a focused marker opened its popup |
-| Browser regression | Passed account creation, login, location click, manual coordinate entry, create, detail, popup, overlay off/on, edit, filter, delete, logout and a real server process restart |
-| Responsive and keyboard | Nine page types at each of 360, 768 and 1440 pixels, 27 checks. No page-wide horizontal overflow. Visible main heading and labeled visible form controls. Skip link, mobile menu and keyboard marker activation worked |
+| Windows launcher | `start.bat /no-browser` served the login page with a CSRF token and returned 401 for the anonymous report API |
+| Dashboard | Verified the seeded 8 reports and 25% resolution rate, empty accounts, and an administrator dashboard spanning two submitters with 50% resolved |
+| Browser regression | Both passes verified registration, shared login, regular submission, administrator promotion and login, cross-account edit and deletion, status changes, marker popups, layer toggling, filters, logout and persistence after process restart |
+| Responsive and keyboard | Each pass checked four regular-user views and nine administrator views at 360, 768 and 1440 pixels. All 39 checks passed, including labels, page width and hidden user actions. Skip link and mobile navigation worked |
 | Console and degraded services | The final run observed no uncaught JavaScript errors. Blocked tile requests showed a warning while markers and coordinate entry worked. Failed JSON showed a retry link which recovered. Missing Leaflet displayed a fallback message |
-| Accessibility and visual inspection | Reviewed desktop sign-in, populated dashboard and report map in Chrome. Calculated 11 foreground/background text pairs including primary action, statuses, muted text and errors. Lowest measured ratio was 5.72 to 1 |
-| Separate live street tiles | Chrome decoded a real 256-pixel OpenStreetMap tile at the default map center with attribution visible. A second check of the prepared eight-pin map displayed actual street imagery |
+| Separate live street tiles | Both runs decoded a real 256-pixel OpenStreetMap tile at the configured center and verified visible attribution |
 
 ## What the route tests assert
 
@@ -47,8 +48,6 @@ Remove-Item Env:\PYTHONPATH
 ```
 
 The default browser regression intercepts OSM requests and deliberately fails them. Report data, Flask, SQLite, Leaflet, marker icons, popups and interaction controls are real. The separate `--live` command opens one ordinary map view with normal network access. It requires internet access.
-
-One browser run reported a connection reset in Chrome. The test now waits for pending requests before the intentional server shutdowns. The regression run and the live tile check both passed afterward.
 
 ## Coverage limits
 

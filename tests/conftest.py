@@ -57,3 +57,15 @@ def signed(client):
     assert post(client, "/signup", ACCOUNT).status_code == 302
     assert post(client, "/login", ACCOUNT).status_code == 302
     return client
+
+
+@pytest.fixture
+def admin(app):
+    """Register a separate account and promote it through the real CLI."""
+    client = app.test_client()
+    account = {**ACCOUNT, "email": "manager@example.org", "name": "Manager"}
+    assert post(client, "/signup", account).status_code == 302
+    result = app.test_cli_runner().invoke(args=["make-admin", account["email"]])
+    assert result.exit_code == 0, result.output
+    assert post(client, "/login", account).status_code == 302
+    return client

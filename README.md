@@ -1,11 +1,12 @@
 # CampusPin
 
-CampusPin is a map-based campus maintenance and issue management system. Users can record maintenance issues with geographic coordinates, track their status, and explore their reports in a searchable list or on an interactive map. Each account has a private workspace.
+CampusPin is a map-based campus maintenance and issue management system. Users submit issues with geographic coordinates and track their status. One administrator can manage reports across all accounts.
 
 ## Features
 
-- Sign up, sign in, and sign out with a password. The server scopes reports and dashboard data to the signed-in account.
-- Create, view, edit, and delete reports. Assign a category and priority, and move each issue through **Open**, **In progress**, and **Resolved**.
+- Everyone signs in through the same page. Registration creates a regular user, including the first account.
+- **Users** can submit reports with a category, priority, and location. They can view their own reports, dashboard, and map. New reports start **Open**.
+- **The administrator** can also see all reports and aggregate statistics, edit details and locations, change status to **Open**, **In progress**, or **Resolved**, and confirm deletions. Editing preserves the original submitter.
 - Pick a location on the map or enter latitude and longitude. The report map uses a street base layer and a toggleable marker overlay. Select a marker for a report preview and detail link.
 - Search by title, description, or location. Combine the search with category, status, and priority filters in the list or map.
 - Track status totals, category counts, resolution rate, high-priority unresolved issues, and recent reports. The dashboard recalculates when loaded or refreshed.
@@ -40,13 +41,13 @@ flowchart LR
     Browser -->|Street tile requests| OSM[OpenStreetMap]
 ```
 
-Flask renders pages with Jinja and provides authenticated report data to Leaflet. Report writes use validated forms, CSRF protection, and owner-scoped queries. Passwords are hashed, and the browser session uses a signed cookie. The browser fetches street tiles separately from the report data.
+Flask renders pages with Jinja and supplies report data to Leaflet. Each protected request loads the account and role from SQLite using the signed session's user ID. The server checks permissions and validates CSRF tokens on form submissions. Passwords are hashed. The browser fetches street tiles separately from the report data.
 
 ## Database design
 
 | Table | Purpose |
 | --- | --- |
-| `users` | Account name, unique normalized email, password hash, and creation time |
+| `users` | Account name, unique normalized email, password hash, creation time, and role (`user` or `admin`) |
 | `reports` | Owner, title, description, category, priority, status, location label, coordinates, and timestamps |
 
 A user can own many reports. Every report references one user through `reports.user_id`. SQLite enforces the foreign key, coordinate ranges, and permitted categories, priorities, and statuses. The local database is `instance/campuspin.sqlite3`. See the [schema](schema.sql) and [system design](docs/SDLC.md) for the full entity relationship diagram and route contracts.
@@ -95,6 +96,22 @@ python -m flask --app app run
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000) and register to start with an empty workspace. Press **Ctrl+C** in the server terminal to stop the application.
 
+### Upgrading an existing installation
+
+Stop the previous server and back up `instance/`. Run **setup.bat** or `python -m flask --app app init-db` in the activated virtual environment. The migration adds a role to existing accounts and assigns them `user`. A partial unique index enforces a single administrator per database. Repeating initialization preserves accounts, roles, and reports. The Windows launcher also runs initialization on startup.
+
+### Designate the administrator
+
+Register the intended account on the website first. Verify the email belongs to that account before granting access. In the project directory on the server, replace `your@email.com` with the registered address and run this once in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app make-admin your@email.com
+```
+
+With an activated virtual environment, use `python -m flask --app app make-admin your@email.com`. Only the terminal command grants this role. It rejects an unknown email or a different account when an administrator already exists.
+
+Sign in at `/login` with the account's existing email and password. The **Administrator** label appears beside the account name. An existing session picks up the new role on its next request. All devices must connect to the same running installation. The default launcher listens on the local computer only.
+
 ### Optional sample data
 
 After initializing the database, run `python -m flask --app app seed-demo` with the virtual environment active. On Windows you can run `.\.venv\Scripts\python.exe -m flask --app app seed-demo` directly. Choose a password when prompted and sign in as `demo@campuspin.example`. The command adds eight fictional reports and skips an existing account at that address.
@@ -122,7 +139,7 @@ The tests use temporary SQLite databases and cover authentication, permissions, 
 
 ## Known limitations
 
-- Workspaces are account-scoped. Shared queues, staff roles, notifications, and work-order dispatch are outside the current feature set.
+- A database can have one administrator. Until an account is promoted, everyone can submit and track their own reports and editing is unavailable.
 - OpenStreetMap tiles need an internet connection. Report markers and manual coordinates remain available if tiles fail.
 - The included launcher serves on localhost and uses Werkzeug's development server. Public hosting requires a production WSGI server, HTTPS, and additional operational controls.
 - Windows is the verified installation environment. macOS and Linux instructions are provided for local setup.

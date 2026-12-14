@@ -159,7 +159,19 @@ nav a[aria-current=page] {
   min-width: 0
 }
 
-.account>span:nth-child(2) {
+.identity {
+  min-width: 0;
+  line-height: 1.3
+}
+
+.admin-label {
+  display: block;
+  color: var(--teal);
+  font-weight: 600
+}
+
+.account-name {
+  display: block;
   max-width: 13ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -952,7 +964,7 @@ dd,
     gap: 16px
   }
 
-  .account>span:nth-child(2) {
+  .account-name {
     display: none
   }
 
@@ -1026,8 +1038,8 @@ dd,
     padding-left: 9px
   }
 
-  .account>span:nth-child(2) {
-    display: inline
+  .account-name {
+    display: block
   }
 
   .mast-note {

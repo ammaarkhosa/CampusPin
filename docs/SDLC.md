@@ -11,7 +11,7 @@ CampusPin supports private accounts, persistent issue reporting, a dashboard cal
 | A3 | Protected pages, API and form submissions | load_user, CSRFProtect | test_protection_stale_session |
 | A4 | Geolocated create and validation | /reports/new, validate_report | test_invalid_report, browser picker |
 | A5 | Read, edit and confirmed delete | /reports/id and its edit/delete forms | test_crud_restart, browser_check |
-| A6 | Private workspace | owned_report and session owner in all SQL | test_owner_boundary |
+| A6 | Role-based report access | load_user, report_scope, visible_report, make-admin | test_owner_boundary, test_global_reports_and_owner_visibility, test_promotion_and_database_enforcement |
 | A7 | Status totals, bars, recent records and rates | /dashboard | test_empty_and_live_stats, test_counts_seed_and_filters |
 | A8 | Matching filters across views | report_filters | test_counts_seed_and_filters, test_html_escaping_and_literal_search |
 | A9 | Base tiles, point overlay, popup, focus and picker | /map, /api/reports/map, static/js | browser_check and separate live tile check |
@@ -39,6 +39,7 @@ erDiagram
         TEXT name
         TEXT email UK
         TEXT password_hash
+        TEXT role
         TEXT created_at
     }
     REPORTS {
@@ -57,9 +58,11 @@ erDiagram
     }
 ```
 
-**Use cases.** A visitor registers or signs in. A signed-in user can search reports, record an issue at a location, inspect a map marker, update a status, or confirm deletion. The dashboard summarizes the account's reports. Logging out ends the session. The seeding command creates a fictional sample account on request.
+**Use cases.** Regular users submit and track their own reports. The administrator can also view and manage every report. The dashboard, map, and filters share the same visibility rules. Signing out clears the session.
 
-**Data flow.** A user posts a CSRF-protected form. The route gets the owner from the signed session, validates values, commits a SQLite transaction and redirects to a GET. Recent reports, counts, and JSON reflect the next read of those rows. Report-specific reads and writes require both the report ID and the owner. A missing or foreign record produces the same 404.
+**Permissions.** Registration defaults to `user`. The terminal command `make-admin` checks the account under a SQLite write lock. A partial unique index on `users(role)` for `role = 'admin'` enforces the limit. During initialization, older databases gain the role column before the index is created. Every protected request reloads the account and its role by session user ID.
+
+**Data flow.** The server validates the CSRF-protected form, commits the transaction and redirects to a GET. Report creation uses the signed-in ID and Open status. Administrator edits preserve the report owner. Regular users receive 403 for edit and delete requests, and 404 when reading another account's report. The map endpoint returns only permitted report fields.
 
 **Page wireframes**
 
@@ -79,12 +82,12 @@ Detail      navigation | title + edit | status, description, times | location + 
 | / | GET | Redirect to sign-in or dashboard |
 | /signup, /login | GET, POST | Render form, validate and redirect on success |
 | /logout | POST | Clear session and return to login |
-| /dashboard | GET | Current owner's calculated statistics |
-| /reports | GET | Owner's records in descending creation order, ID breaks ties |
+| /dashboard | GET | Personal statistics or administrator totals across accounts |
+| /reports | GET | Visible reports in descending creation order, ID breaks ties |
 | /reports/new | GET, POST | Create with server-assigned Open status |
-| /reports/&lt;id&gt; | GET | Read owned report |
-| /reports/&lt;id&gt;/edit | GET, POST | Display fields or commit update |
-| /reports/&lt;id&gt;/delete | GET, POST | Display confirmation or commit removal |
+| /reports/&lt;id&gt; | GET | Read a visible report |
+| /reports/&lt;id&gt;/edit | GET, POST | Administrator only, display fields or commit update |
+| /reports/&lt;id&gt;/delete | GET, POST | Administrator only, display confirmation or commit removal |
 | /map | GET | Render map shell, filters and optional focus |
 | /api/reports/map | GET | JSON with a reports array, 401 JSON for anonymous access |
 
@@ -96,4 +99,4 @@ The application separates connection lifecycle and seeding from routes, reuses o
 
 The implementation was checked at the database, route and browser levels. [Verification record](TEST_REPORT.md)
 
-Setup, backup, restore, reset, dependency updates and environment variables are described in the [installation guide](../README.md). No roles, uploads, live tracking, work-order delivery, external accounts, geocoding or production deployment are included. A live street map depends on tile-service availability.
+The [installation guide](../README.md) covers setup, upgrades, administrator promotion, backups, and environment variables. The street map depends on tile-service availability.

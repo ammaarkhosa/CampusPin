@@ -3,7 +3,7 @@
 {% block auth %}
   <p class="eyebrow">Your workspace</p>
   <h1>Create an account</h1>
-  <p class="sub">Keep a private record of campus maintenance issues.</p>
+  <p class="sub">Submit issues and track updates from the campus administrator.</p>
   <form method="post" class="stack">
     {{ csrf() }}
     {{ control('Name','name',form,errors,low=2,high=80,autocomplete='name') }}
